@@ -146,9 +146,10 @@ namespace zypp
     std::ostream & MediaCurlSetOptException::dumpOn( std::ostream & str) const
     {
       // TranslatorExplanation: curl is the name of a library, don't translate
-      return str << form(_("Error occurred while setting download (curl) options for '%s':"), _url.c_str() );
+      str << form(_("Error occurred while setting download (curl) options for '%s':"), _url.c_str() );
       if ( !_msg.empty() )
         str << endl << _msg;
+      return str;
     }
 
     std::ostream & MediaNotDesiredException::dumpOn( std::ostream & str ) const

@@ -524,7 +524,6 @@ bool zyppng::GlibSpawnEngine::start( const char * const *argv, int stdin_fd, int
   for ( char **envPtr = environ; *envPtr != nullptr; envPtr++ )
     envPtrs.push_back( *envPtr );
 
-  envStrs.reserve( _environment.size() );
   envPtrs.reserve( envPtrs.size() + _environment.size() + ( _useDefaultLocale ? 2 : 1 ) );
   for ( const auto &env : _environment ) {
     envStrs.push_back( env.first + "=" + env.second );

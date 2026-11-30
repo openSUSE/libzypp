@@ -43,6 +43,7 @@ ADD_TESTS(
   Resolver
   ResStatus
   RpmPkgSigCheck
+  RpmPostTransOutput
   Selectable
   SetRelationMixin
   SetTracker

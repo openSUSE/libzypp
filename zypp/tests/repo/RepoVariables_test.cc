@@ -235,9 +235,29 @@ BOOST_AUTO_TEST_CASE(replace_text)
   varInAuthExpect( replacer2(Url("ftp://$arch:1234/path")), "i686", "1234", "/path" );
   // don't expand in user/pass!
   varInAuthExpect( replacer2(Url("ftp://$arch:$arch@$arch:1234/path")),	"i686", "1234", "/path", "$arch", "$arch" );
-  // No support for complex vars:
-  // BOOST_CHECK_NO_THROW( Url("ftp://${arch:-nosite}/path") );
-  // BOOST_CHECK_NO_THROW( Url("ftp://${arch:+somesite}/path") );
+  // bsc#1217192: complex vars in Url authority
+  BOOST_CHECK_NO_THROW( Url("ftp://${arch:-nosite}/path") );
+  BOOST_CHECK_NO_THROW( Url("ftp://${arch:+somesite}/path") );
+  BOOST_CHECK_NO_THROW( Url("ftp://${arch:-no.site.org}:1234/path") );
+  BOOST_CHECK_NO_THROW( Url("ftp://${undef:-${arch}.org}/path") );
+  // a ':' inside the var is not the port separator
+  BOOST_CHECK_EQUAL( Url("ftp://${arch:-no.site.org}/path").getPort(), "" );
+  BOOST_CHECK_EQUAL( Url("ftp://${arch:-no.site.org}:1234/path").getPort(), "1234" );
+  // var names (and default values) are not lowercased, the rest of the host is
+  BOOST_CHECK_EQUAL( Url("http://${OPENSUSE_DISTURL}/path").getHost(), "${OPENSUSE_DISTURL}" );
+  BOOST_CHECK_EQUAL( Url("http://$OPENSUSE_DISTURL/path").getHost(), "$OPENSUSE_DISTURL" );
+  BOOST_CHECK_EQUAL( Url("http://WWW.${MyVar:-CDN}.ORG/path").getHost(), "www.${MyVar:-CDN}.org" );
+  BOOST_CHECK_EQUAL( Url("http://WWW.SITE.ORG/path").getHost(), "www.site.org" );
+  // still reject garbage
+  BOOST_CHECK_THROW( Url("ftp://${arch:-nosite}:port/path"), url::UrlException );
+  BOOST_CHECK_THROW( Url("ftp://${arch:=nosite}/path"), url::UrlException );
+  BOOST_CHECK_THROW( Url("ftp://{arch:-nosite}/path"), url::UrlException );
+
+  varInAuthExpect( replacer2(Url("ftp://${arch:-nosite}/path")),            "i686",        "",     "/path" );
+  varInAuthExpect( replacer2(Url("ftp://${undef:-no.site.org}/path")),      "no.site.org", "",     "/path" );
+  varInAuthExpect( replacer2(Url("ftp://${undef:-no.site.org}:1234/path")), "no.site.org", "1234", "/path" );
+  varInAuthExpect( replacer2(Url("ftp://${arch:+some.site.org}/path")),     "some.site.org", "",   "/path" );
+  varInAuthExpect( replacer2(Url("ftp://${undef:-${arch}.org}/path")),      "i686.org",    "",     "/path" );
 }
 
 BOOST_AUTO_TEST_CASE(uncached)

@@ -45,6 +45,7 @@ extern "C"
 #include <zypp-core/ui/ProgressData>
 
 #include <zypp/target/rpm/RpmDb.h>
+#include <zypp/target/rpm/RpmDbOutput.h>
 #include <zypp/target/rpm/RpmCallbacks.h>
 #include <zypp/target/RpmPostTransCollector.h>
 #include <zypp/target/private/pubkeyupdate_p.h>
@@ -2051,45 +2052,30 @@ int RpmDb::runposttrans( const Pathname & filename_r, const std::function<void(c
   run_rpm (opts, ExternalProgram::Stderr_To_Stdout);
 
   // Tailored to suit RpmPostTransCollector.
-  // It's a pity, but we need all those verbose debug lines just
-  // to figure out which script is currently executed. Otherwise we
-  // can't tell which output belongs to which script.
-  static const str::regex rx( "^D: (%.*): (scriptlet start|running .* scriptlet)" );
-  static const str::regex rx2( "^Running (%[^)]*[)])$" );
-  str::smatch what;
+  // Keep the parser in sync with RPM's scriptlet-start diagnostics, including
+  // the trailing period emitted for Lua scriptlets.
+  detail::RunPosttransOutputParser outputParser;
   std::string line;
-  bool silent = true; // discard everything before 1st scriptlet
   while ( systemReadLine(line) )
   {
     if ( not output_r )
       continue;
 
-    if ( str::startsWith( line, "D:" ) ) {  // rpm debug output
-      if ( str::regex_match( line, what, rx ) ) {
-        // forward ripoff header
-        DBG << "Verbose RIPOFF:"+what[1] << endl;
-        output_r( "RIPOFF:"+what[1] );
-        if ( silent )
-          silent = false;
-      }
-      continue;
+    std::string output;
+    switch ( outputParser.process( line, output ) ) {
+      case detail::RunPosttransOutputParser::Result::scriptStart:
+        DBG << output << endl;
+        output_r( output );
+        break;
+      case detail::RunPosttransOutputParser::Result::nonVerboseScriptStart:
+        DBG << "NonVerbose RIPOFF:" << output << endl;
+        break;
+      case detail::RunPosttransOutputParser::Result::output:
+        output_r( output );
+        break;
+      case detail::RunPosttransOutputParser::Result::ignore:
+        break;
     }
-    if ( str::regex_match( line, what, rx2 ) ) {  // preliminary for 1218459, but rpm needs fixing
-      // forward ripoff header
-      DBG << "NonVerbose RIPOFF:"+what[1] << endl;
-      // output_r( "RIPOFF:"+what[1] );
-      // if ( silent )
-      //   silent = false;
-      continue;
-    }
-    if ( silent ) {
-      continue;
-    }
-    if ( str::startsWith( line, "+ " ) ) {  // shell -x debug output
-      continue;
-    }
-    // forward output line
-    output_r( line );
   }
 
   int rpm_status = systemStatus();

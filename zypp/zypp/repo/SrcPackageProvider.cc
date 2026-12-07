@@ -16,6 +16,7 @@
 #include <zypp/PathInfo.h>
 #include <zypp/TmpPath.h>
 #include <zypp/SrcPackage.h>
+#include <zypp/repo/PackageProvider.h>
 
 using std::endl;
 
@@ -34,7 +35,10 @@ namespace zypp
     {}
 
     ManagedFile SrcPackageProvider::provideSrcPackage( const SrcPackage_constPtr & srcPackage_r ) const
-    { return _access.provideFile( srcPackage_r->repoInfo(), srcPackage_r->location() ); }
+    {
+      PackageProvider p( _access, PoolItem(srcPackage_r) );
+      return p.providePackage();
+    }
 
   } // namespace repo
   ///////////////////////////////////////////////////////////////////

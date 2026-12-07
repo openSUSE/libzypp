@@ -10,6 +10,8 @@
  *
 */
 #include <iostream>
+#include <cstdint>
+#include <string>
 #include <boost/mpl/int.hpp>
 #include <boost/utility/string_ref.hpp>
 
@@ -27,14 +29,46 @@ namespace zypp
 
   using zyppng::sat::StringPool;
 
+  namespace
+  {
+    /** Whether \a str_r points into the pools own string space. */
+    inline bool inStringSpace( const sat::detail::CPool * pool_r, const char * str_r )
+    {
+      std::uintptr_t beg = reinterpret_cast<std::uintptr_t>( pool_r->ss.stringspace );
+      std::uintptr_t ptr = reinterpret_cast<std::uintptr_t>( str_r );
+      return beg && ptr >= beg && ptr < beg + pool_r->ss.sstrings;
+    }
+
+    // bsc#1290573: libsolv may realloc its string space while looking up or
+    // appending a string. If the argument points into the string space (e.g.
+    // a substring of some IdString::c_str()), it would dangle before libsolv
+    // is done with it. Such strings are copied before they are passed to the pool.
+
+    inline sat::detail::IdType str2id( const char * str_r )
+    {
+      sat::detail::CPool * pool { StringPool::instance().getPool() };
+      if ( str_r && inStringSpace( pool, str_r ) )
+        return ::pool_str2id( pool, std::string( str_r ).c_str(), /*create*/true );
+      return ::pool_str2id( pool, str_r, /*create*/true );
+    }
+
+    inline sat::detail::IdType strn2id( const char * str_r, unsigned len_r )
+    {
+      sat::detail::CPool * pool { StringPool::instance().getPool() };
+      if ( str_r && inStringSpace( pool, str_r ) )
+        return ::pool_strn2id( pool, std::string( str_r, len_r ).c_str(), len_r, /*create*/true );
+      return ::pool_strn2id( pool, str_r, len_r, /*create*/true );
+    }
+  } // namespace
+
   /////////////////////////////////////////////////////////////////
 
   IdString::IdString( const char * str_r )
-    : _id( ::pool_str2id( StringPool::instance().getPool() , str_r, /*create*/true ) )
+  : _id( str2id( str_r ) )
   {}
 
   IdString::IdString( const char * str_r, unsigned len_r )
-  : _id( ::pool_strn2id( StringPool::instance().getPool(), str_r, len_r, /*create*/true ) )
+  : _id( strn2id( str_r, len_r ) )
   {}
 
   IdString::IdString( const std::string & str_r )

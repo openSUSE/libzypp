@@ -83,7 +83,18 @@ namespace zypp
         { return bool(getHeaderIfPosttrans( rpmPackage_r )); }
 
         void collectPosttransInfo( const Pathname & rpmPackage_r, const std::vector<std::string> & runposttrans_r )
-        { if ( not collectDumpPosttransLines( runposttrans_r ) ) collectScriptForPackage( rpmPackage_r ); }
+        {
+          if ( runposttrans_r.empty() && _dumpfile && _dumpfile->_runposttrans ) {
+            // A source rpm is not installed in an rpm transaction, so rpm can't issue
+            // 'dump_posttrans:' lines. This does not mean rpm lost --runposttrans support.
+            rpm::RpmHeader::constPtr hdr { rpm::RpmHeader::readPackage( rpmPackage_r, rpm::RpmHeader::NOVERIFY ) };
+            if ( hdr && hdr->isSrc() ) {
+              MIL << "Ignore missing dump_posttrans lines for source rpm " << rpmPackage_r << endl;
+              return;
+            }
+          }
+          if ( not collectDumpPosttransLines( runposttrans_r ) ) collectScriptForPackage( rpmPackage_r );
+        }
 
         void collectPosttransInfo( const std::vector<std::string> & runposttrans_r )
         { collectDumpPosttransLines( runposttrans_r ); }

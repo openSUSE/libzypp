@@ -1611,7 +1611,7 @@ namespace zypp
                   ZYPP_CAUGHT( exp );
                   it->stepStage( sat::Transaction::STEP_ERROR );
                   miss = true;
-                  WAR << "Skipping cache preload package " << pi->asKind<Package>() << " in commit" << endl;
+                  WAR << "Skipping cache preload package " << pi << " in commit" << endl;
                   continue;
                 }
                 catch ( const Exception & exp )
@@ -1621,7 +1621,7 @@ namespace zypp
                   ZYPP_CAUGHT( exp );
                   it->stepStage( sat::Transaction::STEP_ERROR );
                   miss = true;
-                  INT << "Unexpected Error: Skipping cache preload package " << pi->asKind<Package>() << " in commit" << endl;
+                  INT << "Unexpected Error: Skipping cache preload package " << pi << " in commit" << endl;
                   continue;
                 }
               }
@@ -1819,9 +1819,10 @@ namespace zypp
           }
         }
 
-        if ( citem->isKind<Package>() )
+        if ( citem->isKind<Package>() || citem->isKind<SrcPackage>() )
         {
-          Package::constPtr p = citem->asKind<Package>();
+          const bool isSrcPackage = citem->isKind<SrcPackage>();	// SrcPackage is install-only
+          Package::constPtr p = citem->asKind<Package>();	// nullptr if isSrcPackage
           if ( citem.status().isToBeInstalled() )
           {
             ManagedFile localfile;
@@ -1839,7 +1840,7 @@ namespace zypp
             catch ( const SkipRequestException &e )
             {
               ZYPP_CAUGHT( e );
-              WAR << "Skipping package " << p << " in commit" << endl;
+              WAR << "Skipping package " << citem << " in commit" << endl;
               step->stepStage( sat::Transaction::STEP_ERROR );
               continue;
             }
@@ -1848,7 +1849,7 @@ namespace zypp
               // bnc #395704: missing catch causes abort.
               // TODO see if packageCache fails to handle errors correctly.
               ZYPP_CAUGHT( e );
-              INT << "Unexpected Error: Skipping package " << p << " in commit" << endl;
+              INT << "Unexpected Error: Skipping package " << citem << " in commit" << endl;
               step->stepStage( sat::Transaction::STEP_ERROR );
               continue;
             }
@@ -1869,7 +1870,7 @@ namespace zypp
             flags |= rpm::RPMINST_NODEPS;
             flags |= rpm::RPMINST_FORCE;
             //
-            if (p->multiversionInstall())  flags |= rpm::RPMINST_NOUPGRADE;
+            if ( !isSrcPackage && p->multiversionInstall() ) flags |= rpm::RPMINST_NOUPGRADE;
             if (policy_r.dryRun())         flags |= rpm::RPMINST_TEST;
             if (policy_r.rpmExcludeDocs()) flags |= rpm::RPMINST_EXCLUDEDOCS;
             if (policy_r.rpmNoSignature()) flags |= rpm::RPMINST_NOSIGNATURE;
@@ -1878,7 +1879,8 @@ namespace zypp
             try
             {
               progress.tryLevel( target::rpm::InstallResolvableReport::RPM_NODEPS_FORCE );
-              rpm().installPackage( localfile, flags, &postTransCollector );
+              // SrcPackage: rpm runs no transaction, so there is nothing to collect (and no 'dump_posttrans: enabled')
+              rpm().installPackage( localfile, flags, isSrcPackage ? nullptr : &postTransCollector );
               HistoryLog().install(citem);
 
               if ( progress.aborted() )
@@ -1923,17 +1925,20 @@ namespace zypp
                 WAR << "Install failed" << endl;
               }
               step->stepStage( sat::Transaction::STEP_ERROR );
-              break; // stop
+              if ( abort || ! isSrcPackage )
+                break; // stop
+              continue;  // SrcPackage: nothing depends on it
             }
 
             if ( success && !policy_r.dryRun() )
             {
               citem.status().resetTransact( ResStatus::USER );
-              successfullyInstalledPackages.push_back( citem.satSolvable() );
+              if ( !isSrcPackage )	// update-scripts/messages match NVR of binary packages only
+                successfullyInstalledPackages.push_back( citem.satSolvable() );
               step->stepStage( sat::Transaction::STEP_DONE );
             }
           }
-          else
+          else if ( !isSrcPackage )
           {
             RpmRemovePackageReceiver progress( citem.resolvable() );
             progress.connect(); // disconnected on destruction.
@@ -1982,6 +1987,11 @@ namespace zypp
               step->stepStage( sat::Transaction::STEP_DONE );
             }
           }
+          else
+          {
+            // SrcPackage is install-only; nothing to remove
+            step->stepStage( sat::Transaction::STEP_DONE );
+          }
         }
         else if ( ! policy_r.dryRun() ) // other resolvables (non-Package)
         {
@@ -2021,12 +2031,6 @@ namespace zypp
                   }
                 }
               }
-            }
-            else if ( citem->isKind<SrcPackage>() && citem.status().isToBeInstalled() )
-            {
-              // SrcPackage is install-only
-              SrcPackage::constPtr p = citem->asKind<SrcPackage>();
-              installSrcPackage( p );
             }
 
             citem.status().resetTransact( ResStatus::USER );
@@ -2188,8 +2192,9 @@ namespace zypp
           }
         }
 
-        if ( citem->isKind<Package>() ) {
-          Package::constPtr p = citem->asKind<Package>();
+        if ( citem->isKind<Package>() || citem->isKind<SrcPackage>() ) {
+          const bool isSrcPackage = citem->isKind<SrcPackage>();	// SrcPackage is install-only
+          Package::constPtr p = citem->asKind<Package>();	// nullptr if isSrcPackage
           if ( citem.status().isToBeInstalled() )
           {
             try {
@@ -2198,7 +2203,7 @@ namespace zypp
               proto::target::InstallStep tStep;
               tStep.stepId        = stepId;
               tStep.pathname      = locCache.value()[stepId]->asString();
-              tStep.multiversion  = p->multiversionInstall() ;
+              tStep.multiversion  = !isSrcPackage && p->multiversionInstall();
 
               commit.transactionSteps.push_back( std::move(tStep) );
             }
@@ -2212,7 +2217,7 @@ namespace zypp
             catch ( const SkipRequestException &e )
             {
               ZYPP_CAUGHT( e );
-              WAR << "Skipping package " << p << " in commit" << endl;
+              WAR << "Skipping package " << citem << " in commit" << endl;
               step.stepStage( sat::Transaction::STEP_ERROR );
               continue;
             }
@@ -2221,11 +2226,11 @@ namespace zypp
               // bnc #395704: missing catch causes abort.
               // TODO see if packageCache fails to handle errors correctly.
               ZYPP_CAUGHT( e );
-              INT << "Unexpected Error: Skipping package " << p << " in commit" << endl;
+              INT << "Unexpected Error: Skipping package " << citem << " in commit" << endl;
               step.stepStage( sat::Transaction::STEP_ERROR );
               continue;
             }
-          } else {
+          } else if ( !isSrcPackage ) {
 
             proto::target::RemoveStep tStep;
             tStep.stepId  = stepId;
@@ -2235,26 +2240,9 @@ namespace zypp
             tStep.arch    = p->arch().asString();
             commit.transactionSteps.push_back(std::move(tStep));
 
-          }
-        } else if ( citem->isKind<SrcPackage>() && citem.status().isToBeInstalled() ) {
-          // SrcPackage is install-only
-          SrcPackage::constPtr p = citem->asKind<SrcPackage>();
-
-          try {
-            // provide on local disk
-            locCache.value()[stepId] = provideSrcPackage( p );
-
-            proto::target::InstallStep tStep;
-            tStep.stepId        = stepId;
-            tStep.pathname      = locCache.value()[stepId]->asString();
-            tStep.multiversion  = false;
-            commit.transactionSteps.push_back(std::move(tStep));
-
-          }  catch ( const Exception &e ) {
-            ZYPP_CAUGHT( e );
-            INT << "Unexpected Error: Skipping package " << p << " in commit" << endl;
-            step.stepStage( sat::Transaction::STEP_ERROR );
-            continue;
+          } else {
+            // SrcPackage is install-only; nothing to remove
+            step.stepStage( sat::Transaction::STEP_DONE );
           }
         }
       }
@@ -2458,7 +2446,8 @@ namespace zypp
 
               if ( currentStepId >= 0 )
                 locCache.value().erase( currentStepId );
-              successfullyInstalledPackages.push_back( step->satSolvable() );
+              if ( !step->satSolvable().isKind<SrcPackage>() )	// update-scripts/messages match NVR of binary packages only
+                successfullyInstalledPackages.push_back( step->satSolvable() );
 
               PoolItem citem( *step );
               if ( !( flags & rpm::RPMINST_TEST ) ) {

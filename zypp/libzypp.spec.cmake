@@ -191,6 +191,11 @@ BuildRequires:	vsftpd
 BuildRequires:	squid
 %endif
 
+# testsuite: run memory error sensitive tests under valgrind (bsc#1290573)
+%ifarch x86_64 aarch64 ppc64le s390x
+BuildRequires:  valgrind
+%endif
+
 Requires:       rpm
 BuildRequires:  rpm
 

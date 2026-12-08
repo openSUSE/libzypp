@@ -1,4 +1,30 @@
 -------------------------------------------------------------------
+Tue Dec  8 16:11:27 CET 2026 - bzeller@suse.de
+
+- Fix crash when creating an IdString from a pooled string
+  (bsc#1290573)
+- Unify rpm and src rpm packages workflows.
+- Check for invalid hexstring length (bsc#1290586)
+- RpmDb: compare full fingerprints when replacing a key.
+  Only remove the rpm copies of a key with the same fingerprint, by
+  exact version and release.
+- Renew an expiring key when zypp checks the package signature
+  itself (bsc#1289557)
+  On CHK_NOTTRUSTED fetch the repo keys once per package and check
+  again.
+- RpmDb: Recognize the NOTTRUSTED verdict of rpm >= 4.14.
+- Refresh an expiring trusted key from its repo before installing
+  a package (bsc#1289557)
+  For signed repos zypp trusts the checksum, but rpm verifies the
+  signature with its own copy of the key, which may have expired.
+  Before installing, fetch the repo keys once per key and repo if
+  the signing key (or subkey) expires within 15 days. Not done for
+  dry-runs.
+- Update rpm when a renewed trusted key is found in the general
+  keyring (bsc#1284494)
+- version 17.38.18 (35)
+
+-------------------------------------------------------------------
 Mon Oct 26 12:32:16 CET 2026 - bzeller@suse.de
 
 - Fix hanging eventloop in case setupHandle fails.

@@ -224,6 +224,7 @@ ENDIF( NOT YAML-CPP_FOUND)
 
 #Allow to override the libsolv install location
 if( ZYPP_STACK_BUILD )
+  set ( LIBZYPP_TARGET_PREFIX "libzypp_")
   set ( LibSolv_FOUND TRUE )
   SET ( LibSolv_INCLUDE_DIRS ${ZYPP_STACK_INCLUDE_DIRS} )
   SET ( LibSolv_LIBRARIES libsolvext libsolv )

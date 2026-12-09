@@ -68,7 +68,7 @@ BOOST_AUTO_TEST_CASE(sigcheck_renews_expired_key)
   BOOST_REQUIRE_EQUAL( filesystem::copy( dataDir()/"key-v2.asc", repoDir.path()/"repodata/repomd.xml.key" ), 0 );
 
   BOOST_CHECK( target::renewExpiringSigningKey( pkgRepo, pkg ) );
-  BOOST_CHECK( rpmKeys() == std::set<Edition>( { editionOf( v2 ) } ) );
+  checkRpmHoldsOnly( test.target().rpmDb().pubkeys(), v2 );
   BOOST_CHECK_EQUAL( ring->trustedPublicKeyData( v2.id() ).created(), v2.created() );
 
   // Nothing left to renew.

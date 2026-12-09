@@ -22,6 +22,7 @@ ADD_TESTS(
   KeyRenewalRefresh
   KeyRenewalSigcheck
   KeyRenewalSubkey
+  KeyRenewalSync
   KeyRing
   Locale
   Locks

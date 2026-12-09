@@ -62,7 +62,7 @@ BOOST_AUTO_TEST_CASE(hook_renews_expired_key)
   target::KeyRefreshTracker tracker;
   target::refreshExpiringKey( pi, ManagedFile( repoDir.path()/"x86_64/pkg.rpm" ), tracker );
 
-  BOOST_CHECK( rpmKeys() == std::set<Edition>( { editionOf( v2 ) } ) );
+  checkRpmHoldsOnly( test.target().rpmDb().pubkeys(), v2 );
   BOOST_CHECK_EQUAL( ring->trustedPublicKeyData( v2.id() ).created(), v2.created() );
   BOOST_CHECK( ! tracker.firstTime( v0.id(), "renewal" ) );	// the attempt was recorded
 

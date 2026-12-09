@@ -744,9 +744,11 @@ void RpmDb::importPubkey( const PublicKey & pubkey_r )
     ERR << "Key " << pubkey_r << ": gpg-pubkey-" << other.edition << " has the same version but is a different key. (not touched)" << endl;
   const bool hasOldkeys { not copies.sameKey.empty() };
 
-  // rpm names a key by its newest signature of any kind, including subkey bindings, which is
-  // not what zypp's release is made of. So releases can't tell whether the key is an update:
-  // let gpg merge the key in rpm with the new one and see whether that adds anything.
+  // How rpm computes the release of a gpg-pubkey depends on the rpm version: the first user id
+  // self-signature (rpm 4.14), the creation time of the primary key (upstream rpm >= 4.18, e.g.
+  // SLFO 1.x), or the newest signature of any kind, including subkey bindings (SUSE rpm 4.20).
+  // None of them is reliably what zypp's release is made of. So releases can't tell whether the
+  // key is an update: let gpg merge the key in rpm with the new one and see whether that adds anything.
   PublicKey keyToImport { pubkey_r };
   if ( hasOldkeys )
   {

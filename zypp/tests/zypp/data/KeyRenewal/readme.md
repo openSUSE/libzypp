@@ -41,8 +41,15 @@ gpg), which leaves all other files alone.
 | `sub-r2-badbinding.asc` | `sub-r2.asc` with an invalid subkey binding signature |
 | `sub-foreign.asc` | the key of `sub-v1.asc` with a subkey (and binding) of an unrelated key |
 
-The binding signatures are newer than the user id self-signature, so rpm names these keys by a newer
-release than zypp computes.
+The binding signatures are newer than the user id self-signature, so an rpm that names keys by
+their newest signature (SUSE rpm 4.20) gives these keys a newer release than zypp computes.
+
+## Notes on rpm key names
+
+How rpm computes the release of a `gpg-pubkey` depends on the rpm version: the first user id
+self-signature (rpm 4.14), the creation time of the primary key (upstream rpm >= 4.18, e.g. rpm 4.18
+on SLFO 1.x), or the newest signature of any kind (SUSE rpm 4.20, `pgpreleasemtime.diff`). The tests
+therefore compare the key content in rpm, not the `gpg-pubkey` release.
 
 ## Notes
 

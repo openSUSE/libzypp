@@ -58,10 +58,7 @@ BOOST_AUTO_TEST_CASE(refresh_passes_renewed_key_to_rpm)
 
   test.loadRepo( repo );	// refresh + build cache: fetches the repo keys
 
-  BOOST_CHECK( rpmKeys() == std::set<Edition>( { editionOf( v2 ) } ) );
-  const std::list<PublicKey> rpmPubkeys { test.target().rpmDb().pubkeys() };
-  BOOST_REQUIRE_EQUAL( rpmPubkeys.size(), 1 );
-  BOOST_CHECK_EQUAL( rpmPubkeys.front().fingerprint(), v2.fingerprint() );
+  checkRpmHoldsOnly( test.target().rpmDb().pubkeys(), v2 );
   BOOST_CHECK_EQUAL( ring->trustedPublicKeyData( v2.id() ).created(), v2.created() );
 
   BOOST_CHECK( ! keyring_callbacks.askedAcceptKey() );

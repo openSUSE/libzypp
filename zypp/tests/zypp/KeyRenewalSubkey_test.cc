@@ -88,8 +88,9 @@ BOOST_AUTO_TEST_CASE(hook_renews_expired_subkey)
   target::refreshExpiringKey( pi, ManagedFile( repoDir.path()/"x86_64/pkg.rpm" ), tracker );
 
   // rpm holds exactly this key, with the renewed subkey. Do not compare the release (editionOf):
-  // rpm derives it from the newest signature of any kind, including the subkey binding signature,
-  // zypp from the user id self-signature only, and they differ for a subkey-only renewal.
+  // how rpm derives it depends on the rpm version (e.g. the newest signature of any kind including
+  // subkey bindings, or the creation time of the primary key), zypp takes the user id
+  // self-signature only, and they differ for a subkey-only renewal.
   BOOST_REQUIRE_EQUAL( rpmKeys().size(), 1 );
   const std::list<PublicKey> rpmPubkeys { test.target().rpmDb().pubkeys() };
   BOOST_REQUIRE_EQUAL( rpmPubkeys.size(), 1 );

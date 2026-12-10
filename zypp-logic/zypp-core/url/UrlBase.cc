@@ -57,6 +57,122 @@ namespace zypp
   namespace url
   { //////////////////////////////////////////////////////////////////
 
+    namespace
+    {
+      /** Return the end of a repo variable (\see RepoVarExpand) starting at
+       * \a pos_r (where \c str_r[pos_r]=='$'), or \c npos if there is none.
+       *
+       * Recognized are \c $name, \c ${name} and \c ${name:-word} / \c ${name:+word}
+       * (\c word may contain nested variables). Within the authority these must be
+       * treated as opaque tokens: A \c ':' inside must not be taken as the port
+       * separator and the variable name must not be lowercased (bsc#1217192).
+       */
+      std::string::size_type repoVarEnd( const std::string & str_r, std::string::size_type pos_r )
+      {
+        static const auto isNameChar = []( char ch ) { return ::isalnum( (unsigned char)ch ) || ch == '_'; };
+
+        std::string::size_type pos = pos_r + 1;
+        if ( pos >= str_r.size() )
+          return std::string::npos;
+
+        if ( str_r[pos] != '{' )
+        {
+          while ( pos < str_r.size() && isNameChar( str_r[pos] ) )
+            ++pos;
+          return pos == pos_r + 1 ? std::string::npos : pos;
+        }
+
+        // ${name...}
+        ++pos;
+        std::string::size_type nbeg = pos;
+        while ( pos < str_r.size() && isNameChar( str_r[pos] ) )
+          ++pos;
+        if ( pos == nbeg || pos >= str_r.size() )
+          return std::string::npos;
+
+        if ( str_r[pos] == '}' )
+          return pos + 1;
+
+        if ( str_r[pos] != ':' || pos + 1 >= str_r.size() || ( str_r[pos+1] != '-' && str_r[pos+1] != '+' ) )
+          return std::string::npos;
+
+        // ${name:-word} / ${name:+word}: find the matching '}'
+        unsigned depth = 1;
+        for ( pos += 2; pos < str_r.size(); ++pos )
+        {
+          if ( str_r[pos] == '$' && pos + 1 < str_r.size() && str_r[pos+1] == '{' )
+          { ++depth; ++pos; }
+          else if ( str_r[pos] == '}' && --depth == 0 )
+            return pos + 1;
+        }
+        return std::string::npos;
+      }
+
+      /** Invoke \a fnc_r(beg,end,isVar) for each consecutive chunk of \a str_r. */
+      template <class TFnc>
+      void forEachRepoVarChunk( const std::string & str_r, TFnc && fnc_r )
+      {
+        std::string::size_type cbeg = 0;
+        for ( std::string::size_type pos = str_r.find( '$' ); pos != std::string::npos; )
+        {
+          std::string::size_type vend = repoVarEnd( str_r, pos );
+          if ( vend == std::string::npos )
+          {
+            pos = str_r.find( '$', pos + 1 );
+            continue;
+          }
+          if ( cbeg < pos )
+            fnc_r( cbeg, pos, false );
+          fnc_r( pos, vend, true );
+          cbeg = vend;
+          pos = str_r.find( '$', vend );
+        }
+        if ( cbeg < str_r.size() )
+          fnc_r( cbeg, str_r.size(), false );
+      }
+
+      /** Replace repo variables by a single placeholder char (for validation). */
+      std::string maskRepoVars( const std::string & str_r )
+      {
+        if ( str_r.find( '$' ) == std::string::npos )
+          return str_r;
+        std::string ret;
+        forEachRepoVarChunk( str_r, [&]( std::string::size_type b, std::string::size_type e, bool isVar ) {
+          if ( isVar )
+            ret += 'x';
+          else
+            ret.append( str_r, b, e - b );
+        });
+        return ret;
+      }
+
+      /** Lowercase \a str_r except for repo variables. */
+      std::string toLowerExceptRepoVars( const std::string & str_r )
+      {
+        if ( str_r.find( '$' ) == std::string::npos )
+          return str::toLower( str_r );
+        std::string ret;
+        forEachRepoVarChunk( str_r, [&]( std::string::size_type b, std::string::size_type e, bool isVar ) {
+          std::string chunk( str_r, b, e - b );
+          ret += isVar ? chunk : str::toLower( chunk );
+        });
+        return ret;
+      }
+
+      /** Position of the last ':' in \a str_r which is not part of a repo variable. */
+      std::string::size_type rfindColonOutsideRepoVars( const std::string & str_r )
+      {
+        std::string::size_type ret = std::string::npos;
+        forEachRepoVarChunk( str_r, [&]( std::string::size_type b, std::string::size_type e, bool isVar ) {
+          if ( ! isVar )
+            for ( std::string::size_type i = b; i < e; ++i )
+              if ( str_r[i] == ':' )
+                ret = i;
+        });
+        return ret;
+      }
+    } // namespace
+
 
     // ---------------------------------------------------------------
     /*
@@ -323,7 +439,7 @@ namespace zypp
 
       config("safe_username",   "~!$&'()*+=,;");
       config("safe_password",   "~!$&'()*+=,:;");
-      config("safe_hostname",   "[:]${_}");
+      config("safe_hostname",   "[:]${_}+");
       config("safe_pathname",   "~!$&'()*+=,:@/");
       config("safe_pathparams", "~!$&'()*+=,:;@/");
       config("safe_querystr",   "~!$&'()*+=,:;@/?");
@@ -930,7 +1046,7 @@ namespace zypp
           setUsername(s.substr(0, p), zypp::url::E_ENCODED);
         s = s.substr(p+1);
       }
-      if ((p = s.rfind(':')) != std::string::npos && ( (q = s.rfind(']')) == std::string::npos || q < p) )
+      if ((p = rfindColonOutsideRepoVars(s)) != std::string::npos && ( (q = s.rfind(']')) == std::string::npos || q < p) )
       {
         setHost(s.substr(0, p));
         setPort(s.substr(p+1));
@@ -1112,7 +1228,7 @@ namespace zypp
           }
           else
           {
-            temp = str::toLower(zypp::url::decode(host));
+            temp = toLowerExceptRepoVars(zypp::url::decode(host));
           }
 
           m_data->host = zypp::url::encode(
@@ -1453,7 +1569,7 @@ namespace zypp
         else
         {
           // matches also IPv4 dotted-decimal adresses...
-          std::string temp( zypp::url::decode(host));
+          std::string temp( maskRepoVars( zypp::url::decode(host) ) );
           str::regex  regx(RX_VALID_HOSTNAME);
           return str::regex_match(temp, regx);
         }

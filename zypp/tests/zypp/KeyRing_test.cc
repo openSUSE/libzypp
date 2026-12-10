@@ -540,6 +540,7 @@ BOOST_AUTO_TEST_CASE(keyring_delete)
     // base sandbox for playing
     TmpDir tmp_dir;
     KeyRing keyring( tmp_dir.path() );
+    SignalRecorder receiver;
 
     BOOST_CHECK_EQUAL( keyring.publicKeys().size(), (unsigned) 0 );
     BOOST_CHECK_EQUAL( keyring.trustedPublicKeys().size(), (unsigned) 0 );
@@ -553,6 +554,10 @@ BOOST_AUTO_TEST_CASE(keyring_delete)
 
     BOOST_CHECK_EQUAL( keyring.publicKeys().size(), (unsigned) 0 );
     BOOST_CHECK_EQUAL( keyring.trustedPublicKeys().size(), (unsigned) 0 );
+
+    // The general keyring is none of rpm's business.
+    BOOST_CHECK( receiver._added.empty() );
+    BOOST_CHECK( receiver._removed.empty() );
   }
 
   /** scenario #3.1
@@ -562,6 +567,7 @@ BOOST_AUTO_TEST_CASE(keyring_delete)
     // base sandbox for playing
     TmpDir tmp_dir;
     KeyRing keyring( tmp_dir.path() );
+    SignalRecorder receiver;
 
     BOOST_CHECK_EQUAL( keyring.publicKeys().size(), (unsigned) 0 );
     BOOST_CHECK_EQUAL( keyring.trustedPublicKeys().size(), (unsigned) 0 );
@@ -570,17 +576,26 @@ BOOST_AUTO_TEST_CASE(keyring_delete)
 
     BOOST_CHECK_EQUAL( keyring.publicKeys().size(), (unsigned) 0 );
     BOOST_CHECK_EQUAL( keyring.trustedPublicKeys().size(), (unsigned) 1 );
+    BOOST_CHECK_EQUAL( receiver._added.size(), 1 );
+    BOOST_CHECK( receiver._removed.empty() );
 
     //try to delete from untrusted keyring
     keyring.deleteKey( key.id(), false);
 
     BOOST_CHECK_EQUAL( keyring.publicKeys().size(), (unsigned) 0 );
     BOOST_CHECK_EQUAL( keyring.trustedPublicKeys().size(), (unsigned) 1 );
+    BOOST_CHECK_EQUAL( receiver._added.size(), 1 );
+    BOOST_CHECK( receiver._removed.empty() );
 
     keyring.deleteKey( key.id(), true);
 
     BOOST_CHECK_EQUAL( keyring.publicKeys().size(), (unsigned) 0 );
     BOOST_CHECK_EQUAL( keyring.trustedPublicKeys().size(), (unsigned) 0 );
+
+    // rpm must be told to remove the key, not to add it.
+    BOOST_CHECK_EQUAL( receiver._added.size(), 1 );
+    BOOST_REQUIRE_EQUAL( receiver._removed.size(), 1 );
+    BOOST_CHECK_EQUAL( receiver._removed.front().fingerprint(), key.fingerprint() );
   }
 }
 

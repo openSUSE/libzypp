@@ -243,7 +243,7 @@ namespace zypp
     MIL << "Deleted key [" << id << "] from " << ring << endl;
 
     if ( ring == Ring::Trusted ) {
-      _sigTrustedKeyAdded.emit ( PublicKey( keyDataToDel ) );
+      _sigTrustedKeyRemoved.emit ( PublicKey( keyDataToDel ) );
     }
   }
 

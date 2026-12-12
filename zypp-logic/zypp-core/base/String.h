@@ -336,7 +336,7 @@ namespace zypp
 
 #ifdef __cpp_lib_string_view
 
-    inline constexpr char hexCharToByte( char c ){
+    inline constexpr int hexCharToByte( char c ){
       return (((c)>='0' && (c)<='9') ? ((c)-'0')
                                      : ((c)>='a' && (c)<='f') ? ((c)-('a'-10))
                                      : ((c)>='A' && (c)<='F') ? ((c)-('A'-10))
@@ -380,7 +380,7 @@ namespace zypp
       int cp = 0;
       int shift = 0;
       for ( const auto c : hexChar ) {
-        const char b = hexCharToByte(c);
+        const int b = hexCharToByte(c);
         if ( b < 0 )
           return {};
         cp = (cp << shift) | b;

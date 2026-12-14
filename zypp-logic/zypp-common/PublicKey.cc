@@ -34,15 +34,21 @@
 
 namespace
 {
-  // gpgme timestamps are unsigned long; clamp instead of wrapping on 32-bit time_t.
+  // gpgme timestamps are long, signed in 1.24 and unsigned in 2.x. Clamp
+  // instead of wrapping on 32-bit time_t.
   template <typename Tp>
   zypp::Date gpgmeDate( Tp val_r )
   {
-    static_assert( std::is_unsigned_v<Tp>, "gpgme timestamps are unsigned" );
-    // gpgme reports (unsigned long)-1 for an invalid timestamp. Keep Date(-1),
-    // it can be formatted, while Date::ValueType::max() can not be.
-    if ( val_r == static_cast<Tp>(-1) )
-      return zypp::Date( -1 );
+    // An invalid timestamp is -1, signed or not. Keep Date(-1): it can be
+    // formatted, while Date::ValueType::max() can not be.
+    if constexpr ( std::is_signed_v<Tp> ) {
+      if ( val_r < 0 )
+        return zypp::Date( -1 );
+    }
+    else {
+      if ( val_r == static_cast<Tp>( -1 ) )
+        return zypp::Date( -1 );
+    }
 
     constexpr auto max = std::numeric_limits<zypp::Date::ValueType>::max();
     if ( static_cast<unsigned long long>( val_r ) > static_cast<unsigned long long>( max ) )

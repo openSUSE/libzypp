@@ -35,6 +35,7 @@ endif()
   )
 
   zypp_add_sources ( zypp_common_private_HEADERS
+    private/gpgmedate_p.h
     private/keyring_p.h
   )
 

@@ -10,8 +10,6 @@
  *
 */
 #include <climits>
-#include <limits>
-#include <type_traits>
 
 #include <iostream>
 #include <utility>
@@ -32,30 +30,7 @@
 
 #include <gpgme.h>
 
-namespace
-{
-  // gpgme timestamps are long, signed in 1.24 and unsigned in 2.x. Clamp
-  // instead of wrapping on 32-bit time_t.
-  template <typename Tp>
-  zypp::Date gpgmeDate( Tp val_r )
-  {
-    // An invalid timestamp is -1, signed or not. Keep Date(-1): it can be
-    // formatted, while Date::ValueType::max() can not be.
-    if constexpr ( std::is_signed_v<Tp> ) {
-      if ( val_r < 0 )
-        return zypp::Date( -1 );
-    }
-    else {
-      if ( val_r == static_cast<Tp>( -1 ) )
-        return zypp::Date( -1 );
-    }
-
-    constexpr auto max = std::numeric_limits<zypp::Date::ValueType>::max();
-    if ( static_cast<unsigned long long>( val_r ) > static_cast<unsigned long long>( max ) )
-      return zypp::Date( max );
-    return zypp::Date( val_r );
-  }
-}
+#include "private/gpgmedate_p.h"
 
 using std::endl;
 
@@ -194,8 +169,8 @@ namespace zypp
   PublicSubkeyData::PublicSubkeyData(const _gpgme_subkey *rawSubKeyData)
     : _pimpl (new Impl)
   {
-    _pimpl->_created = gpgmeDate(rawSubKeyData->timestamp);
-    _pimpl->_expires = gpgmeDate(rawSubKeyData->expires);
+    _pimpl->_created = detail::gpgmeDate(rawSubKeyData->timestamp);
+    _pimpl->_expires = detail::gpgmeDate(rawSubKeyData->expires);
     _pimpl->_id = str::asString(rawSubKeyData->keyid);
   }
 
@@ -271,8 +246,8 @@ namespace zypp
   {
     _pimpl->_keyid = str::asString(rawKeySignatureData->keyid);
     _pimpl->_name = str::asString(rawKeySignatureData->uid);
-    _pimpl->_created = gpgmeDate(rawKeySignatureData->timestamp);
-    _pimpl->_expires = gpgmeDate(rawKeySignatureData->expires);
+    _pimpl->_created = detail::gpgmeDate(rawKeySignatureData->timestamp);
+    _pimpl->_expires = detail::gpgmeDate(rawKeySignatureData->expires);
   }
 
   PublicKeySignatureData::~PublicKeySignatureData()
@@ -373,7 +348,7 @@ namespace zypp
       shared_ptr<PublicKeyData::Impl> data(new Impl);
       //libzypp expects the date of the latest signature on the first uid
       if ( rawData->uids && rawData->uids->signatures ) {
-        data->_created = gpgmeDate(rawData->uids->signatures->timestamp);
+        data->_created = detail::gpgmeDate(rawData->uids->signatures->timestamp);
         // bsc#1179222: The keyring does not order the signatures when multiple
         // versions of the same key are imported. We take the last signature here,
         // the one GPGME_EXPORT_MODE_MINIMAL will later use in export.
@@ -382,15 +357,15 @@ namespace zypp
               data->_signatures.push_back(PublicKeySignatureData(t));
             }
 
-          const zypp::Date sigCreated { gpgmeDate( t->timestamp ) };
+          const zypp::Date sigCreated { detail::gpgmeDate( t->timestamp ) };
           if ( sigCreated > data->_created )
             data->_created = sigCreated;
         }
       }
       else
-        data->_created = gpgmeDate(sKey->timestamp);
+        data->_created = detail::gpgmeDate(sKey->timestamp);
 
-      data->_expires = gpgmeDate(sKey->expires);
+      data->_expires = detail::gpgmeDate(sKey->expires);
       data->_fingerprint = str::asString(sKey->fpr);
       data->_algoName = keyAlgoName( sKey );
       data->_id = str::asString(sKey->keyid);

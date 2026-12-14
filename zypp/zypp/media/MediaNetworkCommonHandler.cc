@@ -195,7 +195,7 @@ namespace zypp::media
   {
     static const zypp::str::regex invalidRewrites("^.*\\/repomd.xml(.asc|.key)?$|^\\/geoip$");
 
-    if ( mirrorIdx < 0 || mirrorIdx > _redirTargets.size() )
+    if ( mirrorIdx < 0 || static_cast<size_t>(mirrorIdx) >= _redirTargets.size() )
       return {};
 
     const bool canRedir = _redirTargets[mirrorIdx].isValid() && !invalidRewrites.matches(filename_r.asString());

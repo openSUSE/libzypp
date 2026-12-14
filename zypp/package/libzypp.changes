@@ -1,4 +1,16 @@
 -------------------------------------------------------------------
+Mon Dec 14 18:36:13 CET 2026 - bzeller@suse.de
+
+- PublicKey: do not wrap key dates after 2038.
+  A 32-bit time_t cannot hold them, so use the max value.
+  Signed-off-by: Alberto Planas <aplanas@suse.com>.
+- KeyRing: emit trustedKeyRemoved when deleting a trusted key.
+  deleteKey emitted trustedKeyAdded since the KeyRing::Impl move
+  into zypp-common (17.36.0). Listeners like RpmDb got the wrong
+  notification.
+- version 17.38.19 (35)
+
+-------------------------------------------------------------------
 Tue Dec  8 16:11:27 CET 2026 - bzeller@suse.de
 
 - Fix crash when creating an IdString from a pooled string

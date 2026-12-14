@@ -11,6 +11,7 @@
 */
 #include <climits>
 #include <limits>
+#include <type_traits>
 
 #include <iostream>
 #include <utility>
@@ -37,8 +38,14 @@ namespace
   template <typename Tp>
   zypp::Date gpgmeDate( Tp val_r )
   {
+    static_assert( std::is_unsigned_v<Tp>, "gpgme timestamps are unsigned" );
+    // gpgme reports (unsigned long)-1 for an invalid timestamp. Keep Date(-1),
+    // it can be formatted, while Date::ValueType::max() can not be.
+    if ( val_r == static_cast<Tp>(-1) )
+      return zypp::Date( -1 );
+
     constexpr auto max = std::numeric_limits<zypp::Date::ValueType>::max();
-    if ( val_r > 0 && static_cast<unsigned long long>( val_r ) > static_cast<unsigned long long>( max ) )
+    if ( static_cast<unsigned long long>( val_r ) > static_cast<unsigned long long>( max ) )
       return zypp::Date( max );
     return zypp::Date( val_r );
   }
@@ -369,8 +376,9 @@ namespace zypp
               data->_signatures.push_back(PublicKeySignatureData(t));
             }
 
-          if ( t->timestamp > data->_created )
-            data->_created = t->timestamp;
+          const zypp::Date sigCreated { gpgmeDate( t->timestamp ) };
+          if ( sigCreated > data->_created )
+            data->_created = sigCreated;
         }
       }
       else

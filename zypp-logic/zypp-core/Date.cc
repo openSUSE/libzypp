@@ -135,7 +135,10 @@ namespace zypp
 
       LocaleGuard guard;
       static char buf[512];
-      if ( ! strftime( buf, 512, format_r.c_str(), (base_r == Date::TB_UTC ? gmtime : localtime)( &date_r ) ) )
+      struct tm * tmp = (base_r == Date::TB_UTC ? gmtime : localtime)( &date_r );
+      if ( ! tmp )
+        return {};		// not representable
+      if ( ! strftime( buf, 512, format_r.c_str(), tmp ) )
         *buf = '\0';
       else
       {

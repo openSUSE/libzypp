@@ -1,6 +1,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <limits>
 #include <list>
 #include <string>
 
@@ -8,6 +9,7 @@
 #include <zypp-core/base/Exception.h>
 #include <zypp-common/PublicKey.h>
 #include <zypp-common/KeyManager.h>
+#include <zypp-common/private/gpgmedate_p.h>
 #include <zypp/TmpPath.h>
 #include <zypp-core/Date.h>
 
@@ -74,4 +76,24 @@ BOOST_AUTO_TEST_CASE(keymanager_volatile_context_test)
   BOOST_REQUIRE_EQUAL( keys2.size(), 9U );
   BOOST_CHECK_EQUAL( ctx1.listKeys().size(), 9U );
   BOOST_CHECK_EQUAL( ctx2.listKeys().size(), 0U );
+}
+
+BOOST_AUTO_TEST_CASE(gpgme_date_conversion_test)
+{
+  using Limit = std::numeric_limits<zypp::Date::ValueType>;
+
+  // -1 is gpgme's invalid timestamp; it must stay Date(-1), which is printable
+  BOOST_CHECK_EQUAL( zypp::detail::gpgmeDate( -1L ), zypp::Date( -1 ) );
+  BOOST_CHECK_EQUAL( zypp::detail::gpgmeDate( static_cast<unsigned long>(-1) ), zypp::Date( -1 ) );
+
+  // 0: not available, or the key does not expire
+  BOOST_CHECK_EQUAL( zypp::detail::gpgmeDate( 0L ), zypp::Date( 0 ) );
+  BOOST_CHECK_EQUAL( zypp::detail::gpgmeDate( 0UL ), zypp::Date( 0 ) );
+
+  // dates within range pass through
+  BOOST_CHECK_EQUAL( zypp::detail::gpgmeDate( Limit::max() ), zypp::Date( Limit::max() ) );
+
+  // dates beyond what Date can hold are clamped
+  BOOST_CHECK_EQUAL( zypp::detail::gpgmeDate( static_cast<unsigned long long>( Limit::max() ) + 1 ),
+                     zypp::Date( Limit::max() ) );
 }

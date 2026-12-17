@@ -8,12 +8,15 @@
 \---------------------------------------------------------------------*/
 /** \file	zypp/repo/PluginSigcheck.cc
  */
+#include <cstdlib>
 #include <iostream>
 #include <vector>
 
 #include "PluginSigcheck.h"
+#include <zypp-core/base/String.h>
 #include <zypp-core/base/StringV.h>
 #include <zypp-core/base/LogTools.h>
+#include <zypp-core/fs/PathInfo.h>
 #include <zypp/PluginScript.h>
 
 #undef  ZYPP_BASE_LOGGER_LOGGROUP
@@ -22,6 +25,40 @@
 namespace zypp
 {
   namespace {
+    using IgnoreMode = SigcheckPlugins::IgnoreMode;
+
+    constexpr const char * ENV_IGNORE_SIGCHECK_PLUGIN = "ZYPP_IGNORE_SIGCHECK_PLUGIN";
+
+    /** The names used in \c ZYPP_IGNORE_SIGCHECK_PLUGIN. */
+    const char * asString( IgnoreMode mode_r )
+    {
+      switch ( mode_r ) {
+        case IgnoreMode::Default: return "default";
+        case IgnoreMode::Never:   return "never";
+        case IgnoreMode::Always:  return "always";
+        case IgnoreMode::Missing: return "missing";
+      }
+      return "?";
+    }
+
+    /** Read the \ref IgnoreMode from \c ZYPP_IGNORE_SIGCHECK_PLUGIN (each call, no caching). */
+    IgnoreMode ignoreModeFromEnv()
+    {
+      const char * env = ::getenv( ENV_IGNORE_SIGCHECK_PLUGIN );
+      if ( not env )
+        return IgnoreMode::Default;
+
+      const std::string val { str::trim( str::toLower( env ) ) };
+      if ( val.empty() )
+        return IgnoreMode::Default;
+      for ( IgnoreMode mode : { IgnoreMode::Default, IgnoreMode::Never, IgnoreMode::Always, IgnoreMode::Missing } ) {
+        if ( val == asString( mode ) )
+          return mode;
+      }
+      WAR << "Ignoring unknown value " << ENV_IGNORE_SIGCHECK_PLUGIN << "='" << env << "', using '" << asString( IgnoreMode::Default ) << "'" << std::endl;
+      return IgnoreMode::Default;
+    }
+
     struct ProtocolError : SigcheckPluginException {
       ProtocolError( const PluginScript & script_r, const PluginFrame & got_r, std::string_view expected_r )
       : SigcheckPluginException(str::sprint( script_r.script(),"protocol error: got",got_r.command(),"expected",expected_r ))
@@ -40,20 +77,18 @@ namespace zypp
    */
   struct SigcheckPlugin::Impl
   {
-    Impl( Pathname script_r )
-    : _script( std::move(script_r) )
-    {}
-    Impl( Pathname script_r, Args args_r )
-    : _script( std::move(script_r), std::move(args_r) )
+    Impl( Pathname root_r, Pathname script_r, Args args_r )
+    : _root( std::move(root_r) )
+    , _script( std::move(script_r), std::move(args_r) )
     {}
 
-    void launch( const Pathname & chroot_r )
+    void launch()
     {
       if ( _script.isOpen() )
         ZYPP_THROW( SigcheckPluginException(str::sprint( _script.script(),"already launched" )) );
 
       try {
-        _script.openChrooted( chroot_r );
+        _script.openChrooted( _root );
         {
           // -> PLUGINBEGIN
           PluginFrame frame( "PLUGINBEGIN", { {"version","0"} } );
@@ -112,6 +147,7 @@ namespace zypp
       }
     }
 
+    Pathname _root;   ///< The root the script is executed in.
     PluginScript _script;
     std::string _sigExtension;
     std::string _keyExtension;
@@ -122,16 +158,12 @@ namespace zypp
 
   ///////////////////////////////////////////////////////////////////
 
-  SigcheckPlugin::SigcheckPlugin( Pathname script_r )
-  : _pimpl { new Impl( std::move(script_r) ) }
+  SigcheckPlugin::SigcheckPlugin( Pathname root_r, Pathname script_r, Args args_r )
+  : _pimpl { new Impl( std::move(root_r), std::move(script_r), std::move(args_r) ) }
   {}
 
-  SigcheckPlugin::SigcheckPlugin( Pathname script_r, Args args_r )
-  : _pimpl { new Impl( std::move(script_r), std::move(args_r) ) }
-  {}
-
-  void SigcheckPlugin::launch( const Pathname & chroot_r )
-  { return _pimpl->launch( chroot_r ); }
+  void SigcheckPlugin::launch()
+  { return _pimpl->launch(); }
 
   std::string SigcheckPlugin::sigExtension() const
   { return _pimpl->_sigExtension; }
@@ -152,26 +184,50 @@ namespace zypp
     Impl()
     {}
 
-    Impl( const std::string & cmdline_r, const Pathname & plugindir_r )
+    Impl( Options options_r )
     {
-      for ( std::string_view cmd : strv::splitBSEscaped( cmdline_r, ";" ) ) {
+      const Pathname & root { options_r.root };
+      const IgnoreMode ignoreMode { options_r.ignoreMode ? *options_r.ignoreMode : ignoreModeFromEnv() };
+      if ( ignoreMode == IgnoreMode::Always ) {
+        WAR << "Not using any sigcheck plugin '" << options_r.cmdline << "' (" << ENV_IGNORE_SIGCHECK_PLUGIN << "=" << asString( ignoreMode ) << ")" << std::endl;
+        return;
+      }
+
+      for ( std::string_view cmd : strv::splitBSEscaped( options_r.cmdline, ";" ) ) {
+        bool                 allowMissing = false;
         Pathname             plugpath;
         SigcheckPlugin::Args plugargs;
         for ( std::string_view arg : strv::splitBSEscaped( cmd /*blank*/ ) ) {
           if ( arg.empty() )
             continue;
           if ( plugpath.empty() ) {
+            if ( arg[0] == '?' ) {
+              allowMissing = true;
+              arg.remove_prefix( 1 );
+              if ( arg.empty() ) {
+                // A bare '?' would otherwise denote the sigcheck directory itself.
+                WAR << "Ignoring sigcheck plugin command with empty name: '" << cmd << "'" << std::endl;
+                break;  // plugpath stays empty: command is dropped
+              }
+            }
             // Prevent configured arg from escaping the sigcheck directory (bsc#1265223)
-            plugpath = Pathname::assertprefix( plugindir_r / "sigcheck", strv::unBSEscape( arg ) );
+            plugpath = Pathname::assertprefix( options_r.plugindir / "sigcheck", strv::unBSEscape( arg ) );
           } else {
             plugargs.emplace_back( strv::unBSEscape( arg ) );
           }
         }
+
         if ( not plugpath.empty() ) {
-          if ( plugargs.empty() )
-            _plugins.emplace_back( std::move(plugpath) );
-          else
-            _plugins.emplace_back( std::move(plugpath), std::move(plugargs) );
+          // A missing script which must not be skipped is kept, so launch() reports the error.
+          // (IgnoreMode::Always returned early above.)
+          const bool skipMissing = ( ignoreMode == IgnoreMode::Missing ) || ( ignoreMode == IgnoreMode::Default && allowMissing );
+          if ( skipMissing && not PathInfo( Pathname::assertprefix( root, plugpath ) ).isExist() ) {
+            const std::string reason { ignoreMode == IgnoreMode::Missing ? str::sconcat( ENV_IGNORE_SIGCHECK_PLUGIN, "=", asString( ignoreMode ) )
+                                                                         : std::string( "optional '?'" ) };
+            WAR << "Skipping missing sigcheck plugin " << Pathname::showRootIf( root, plugpath ) << " (" << reason << ")" << std::endl;
+            continue;
+          }
+          _plugins.emplace_back( root, std::move(plugpath), std::move(plugargs) );
         }
       }
     }
@@ -179,8 +235,8 @@ namespace zypp
     explicit operator bool() const
     { return not _plugins.empty();   }
 
-    void launch( const Pathname & chroot_r = Pathname() )
-    { for ( auto & plugin : _plugins ) plugin.launch( chroot_r ); }
+    void launch()
+    { for ( auto & plugin : _plugins ) plugin.launch(); }
 
     Plugins _plugins; ///< \note Assert the vector is never reallocated!
   };
@@ -194,8 +250,8 @@ namespace zypp
   : _pimpl { new Impl() }
   {}
 
-  SigcheckPlugins::SigcheckPlugins( const std::string & cmdline_r, const Pathname & plugindir_r )
-  : _pimpl { new Impl( cmdline_r, plugindir_r ) }
+  SigcheckPlugins::SigcheckPlugins( Options options_r )
+  : _pimpl { new Impl( std::move(options_r) ) }
   {}
 
   SigcheckPlugins::operator bool() const
@@ -204,8 +260,8 @@ namespace zypp
   const SigcheckPlugins::Plugins & SigcheckPlugins::plugins()
   { return _pimpl->_plugins; }
 
-  void SigcheckPlugins::launch( const Pathname & chroot_r )
-  { return _pimpl->launch( chroot_r ); }
+  void SigcheckPlugins::launch()
+  { return _pimpl->launch(); }
 
   std::ostream & operator<<( std::ostream & str, const SigcheckPlugins & obj )
   { return str << *obj._pimpl; }

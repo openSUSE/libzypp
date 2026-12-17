@@ -59,6 +59,8 @@ Packages requiring a feature may use the corresponding \c Requires: in their .sp
     <DT>Extended metadata signature checking beyond GPG.</DT>
     <DT>version 0</DT>
     <DD>Stateful plugins to request mandatory signature checking of repository metadata.</DD>
+    <DT>version 1</DT>
+    <DD>Optional plugins (<tt>repo_sigcheck_plugin=?name</tt>) and \c ZYPP_IGNORE_SIGCHECK_PLUGIN.</DD>
   </DL></DD>
 
   <DT>plugin:system</DT>

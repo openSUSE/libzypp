@@ -231,7 +231,8 @@ namespace zypp
       ZYPP_THROW( PluginScriptException( "Already connected", str::Str() << *this ) );
 
     {
-      PathInfo pi( script_r );
+      // include the chroot to check the right script
+      PathInfo pi( Pathname::assertprefix( root_r, script_r ) );
       if ( ! ( pi.isFile() && pi.isX() ) )
         ZYPP_THROW( PluginScriptException( "Script is not executable", str::Str() << pi ) );
     }

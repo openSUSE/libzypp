@@ -69,10 +69,10 @@ namespace zyppng {
         if ( ri.hasExtraValue( rinfoSigcheckTag ) ) {
           zypp::Pathname rmRoot    { _dlContext->zyppContext()->config().repoManagerRoot() };
           zypp::Pathname plugindir { _dlContext->zyppContext()->config().pluginsPath() };
-          _sigcheckPlugins = zypp::SigcheckPlugins( ri.extraValue( rinfoSigcheckTag ), plugindir );
+          _sigcheckPlugins = zypp::SigcheckPlugins( zypp::SigcheckPlugins::Options( ri.extraValue( rinfoSigcheckTag ), plugindir ).setRoot( rmRoot ) );
           if ( _sigcheckPlugins ) {
             try {
-              _sigcheckPlugins.launch( rmRoot );
+              _sigcheckPlugins.launch();
             } catch ( ... ) {
               return expected<repo::DownloadContextRef>::error( std::current_exception() );
             }

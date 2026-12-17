@@ -12,6 +12,7 @@
 #define ZYPP_REPO_PLUGINSIGCHECK_H
 
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <vector>
 #include <map>
@@ -61,14 +62,15 @@ namespace zypp
   public:
     using Args = std::vector<std::string>;
 
-    /** Creates a SigcheckPlugin. */
-    SigcheckPlugin( Pathname script_r );
-    SigcheckPlugin( Pathname script_r, Args args_r );
+    /** Creates a SigcheckPlugin for \a script_r, executed chrooted to \a root_r.
+     * \a script_r is the path inside \a root_r (not root prefixed).
+     */
+    SigcheckPlugin( Pathname root_r, Pathname script_r, Args args_r = Args() );
 
-    /** Launch the plugin.
+    /** Launch the plugin (chrooted to the root passed to the ctor).
      * \throws SigcheckPluginException on error or if already launched
      */
-    void launch( const Pathname & chroot_r = Pathname() );
+    void launch();
 
     /** Extension of a signature file to retrieve */
     std::string sigExtension() const;
@@ -111,6 +113,51 @@ namespace zypp
     ~SigcheckPlugins()                                         = default;
 
   public:
+    /** How to handle a plugin script that does not exist.
+     *
+     * The mode only affects scripts which do not exist (below \ref Options::root).
+     * Scripts which exist but fail to launch or to verify are always an error,
+     * unless the mode is \ref IgnoreMode::Always.
+     *
+     * Unless set explicitly in \ref Options, the mode is read from the
+     * environment variable \c ZYPP_IGNORE_SIGCHECK_PLUGIN
+     * (\c default, \c never, \c missing, \c always; unset means \ref IgnoreMode::Default).
+     */
+    enum class IgnoreMode
+    {
+      Default,  ///< A missing script is an error, unless the command is prefixed with '?'.
+      Never,    ///< A missing script is always an error, even if the command is prefixed with '?'.
+      Always,   ///< Do not use any plugin at all, missing or not.
+      Missing   ///< Treat every command as if prefixed with '?'.
+    };
+
+    /** Settings for creating \ref SigcheckPlugins.
+     * \code
+     *   SigcheckPlugins plugins( SigcheckPlugins::Options( cmdline, plugindir ).setRoot( root ) );
+     * \endcode
+     */
+    struct Options
+    {
+      /** \a cmdline_r is the \-escaped commandline, \a plugindir_r the plugin directory. */
+      Options( std::string cmdline_r, Pathname plugindir_r = Pathname() )
+      : cmdline { std::move(cmdline_r) }
+      , plugindir { std::move(plugindir_r) }
+      {}
+
+      /** Set the root directory the plugins are executed in. */
+      Options & setRoot( Pathname root_r )
+      { root = std::move(root_r); return *this; }
+
+      /** Set the \ref IgnoreMode explicitly (do not read it from the environment). */
+      Options & setIgnoreMode( IgnoreMode ignoreMode_r )
+      { ignoreMode = ignoreMode_r; return *this; }
+
+      std::string               cmdline;      ///< The \-escaped commandline.
+      Pathname                  plugindir;    ///< The plugin directory (not root prefixed).
+      Pathname                  root { "/" }; ///< The root directory the plugins are executed in.
+      std::optional<IgnoreMode> ignoreMode;   ///< Unset: read \c ZYPP_IGNORE_SIGCHECK_PLUGIN.
+    };
+
     using Plugins = std::vector<SigcheckPlugin>;
 
     /** No plugins. */
@@ -120,11 +167,16 @@ namespace zypp
      * Multiple commands are separated by ';'.
      * Command and arguments separated by ' '.
      * Literal '\' and separators must be \-escaped.
+     * A command prefixed with '?' is skipped if its script does not exist
+     * (see \ref IgnoreMode).
      *
      * The plugins are expected to be found in the \a "sigcheck/"
-     * subdirectory (of \a plugindir_r if defined).
+     * subdirectory (of \ref Options::plugindir if defined).
+     *
+     * Whether a script exists is checked below \ref Options::root,
+     * which is also the root \ref launch runs the plugins in.
      */
-    SigcheckPlugins( const std::string & cmdline_r, const Pathname & plugindir_r = Pathname() );
+    explicit SigcheckPlugins( Options options_r );
 
     /** Whether there are plugins defined. */
     explicit operator bool() const;
@@ -132,8 +184,10 @@ namespace zypp
     /** All plugins (their addresses can be captured). */
     const Plugins & plugins();
 
-    /** Launch all plugins (optionally chrooted). */
-    void launch( const Pathname & chroot_r = Pathname() );
+    /** Launch all plugins chrooted to \ref Options::root.
+     * \throws SigcheckPluginException if a plugin fails to launch
+     */
+    void launch();
 
   public:
     struct Impl;

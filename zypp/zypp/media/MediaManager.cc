@@ -59,6 +59,7 @@ namespace zypp
 
         ManagedMedia(ManagedMedia &&m) noexcept
           : desired(m.desired), verifier(std::move(m.verifier)),
+            deltafile(std::move(m.deltafile)),
             _handler(std::move(m._handler)) {}
 
         static ManagedMedia makeManagedMedia ( const MirroredOrigin &origin_r, const Pathname &preferred_attach_point, const MediaVerifierRef &v )

@@ -37,7 +37,7 @@ OPTION (ENABLE_SIGC_BLOCK_WORKAROUND "Enable a workaround for older sigcpp libra
 OPTION (DISABLE_MEDIABACKEND_TESTS "Disable Tests depending on Nginx and libfcgi?" OFF)
 
 OPTION (DISABLE_LIBPROXY "Build without libproxy support even if package is installed?" OFF)
-OPTION (DISABLE_AUTODOCS "Do not require doxygen being installed (required to build autodocs)?" OFF)
+OPTION (DISABLE_AUTODOCS "Do not warn if doxygen (required to build autodocs) is not installed?" OFF)
 # This option will reroute all tool binaries to the libzypp build dir instead of taking those installed in the default directories.
 OPTION (ENABLE_DEVEL_BUILD "Developer build, use zypp tools directly from build dir rather than the default locations" OFF)
 OPTION (ENABLE_CLANG_TIDY "Enables static checks with clang-tidy" OFF)
@@ -314,7 +314,7 @@ IF ( NOT DOXYGEN )
   IF ( DISABLE_AUTODOCS )
     MESSAGE( STATUS "doxygen is not available. Can't build the documentation." )
   ELSE ( DISABLE_AUTODOCS )
-    MESSAGE( FATAL_ERROR "doxygen not found: install doxygen to build the documentation!" )
+    MESSAGE( WARNING "doxygen not found: the API documentation will not be built. Install doxygen to build it." )
   ENDIF ( DISABLE_AUTODOCS )
 ELSE ( NOT DOXYGEN )
   MESSAGE( STATUS "doxygen found: ${DOXYGEN}" )

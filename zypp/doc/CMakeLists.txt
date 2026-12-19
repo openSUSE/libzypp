@@ -17,7 +17,8 @@ SET(ASCDOC_CMD ${ASCIIDOC} -D ${CMAKE_CURRENT_BINARY_DIR} -b manpage -d manpage)
 ENDIF (ASCIIDOC)
 
 IF (NOT ASCDOC_CMD)
-MESSAGE(FATAL_ERROR "Could not find a2x or asciidoctor, please install either one of them.")
+  MESSAGE(WARNING "Could not find a2x or asciidoctor: the man pages will not be built. Install either one of them to build them.")
+  RETURN()
 ENDIF()
 
 function(ADD_A2X_MANPAGES)

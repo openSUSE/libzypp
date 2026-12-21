@@ -50,6 +50,8 @@
 
 \li \c ZYPP_PLUGIN_APPDATA_FORCE_COLLECT=1 Make RepoManager trigger the appdata collector plugin unconditionally. Can be used with \c 'zypper \c lr' (as root) to trigger an initial collect rather than calling \c 'zypper \c ref \c -f' or waiting for some repo to be refreshed.
 
+\li \c ZYPP_IGNORE_SIGCHECK_PLUGIN=<default|never|missing|always> How to handle missing sigcheck plugins requested by a repository (\c repo_sigcheck_plugin). \c never: a missing plugin is always an error, even if marked optional. \c missing: skip every missing plugin. \c always: use no sigcheck plugin at all. This is a user setting, not a security boundary. See \ref plugin-sigcheck-ignore.
+
 \subsection zypp-envars-misc Variables not for common use (test and debug)
 
 \li \c ZYPP_MODALIAS_SYSFS=<PATH> Use this instead of \c /sys to evaluate modaliases.

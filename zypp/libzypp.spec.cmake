@@ -121,7 +121,7 @@ Provides:       libzypp(plugin:services) = 1
 Provides:       libzypp(plugin:system) = 1
 Provides:       libzypp(plugin:urlresolver) = 0
 Provides:       libzypp(plugin:repoverification) = 0
-Provides:       libzypp(plugin:sigcheck) = 0
+Provides:       libzypp(plugin:sigcheck) = 1
 Provides:       libzypp(repovarexpand) = 1.1
 Provides:       libzypp(econf) = 0
 

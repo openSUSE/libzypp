@@ -311,7 +311,7 @@ A free-form string `"<suse_version>:<sle_version>:<is_opensuse>"`, e.g. `01500:0
 ```
 libzypp(plugin) = 0.1          libzypp(plugin:appdata) = 0   libzypp(plugin:commit) = 1
 libzypp(plugin:services) = 1   libzypp(plugin:system) = 1    libzypp(plugin:urlresolver) = 0
-libzypp(plugin:repoverification) = 0   libzypp(plugin:sigcheck) = 0
+libzypp(plugin:repoverification) = 0   libzypp(plugin:sigcheck) = 1
 libzypp(repovarexpand) = 1.1   libzypp(econf) = 0
 ```
   Other packages (zypper, plugins, SUSEConnect…) `Requires:` these to detect capabilities; bump them when a feature's semantics change.

@@ -599,9 +599,9 @@ not gpg-validated still has `validRepoSignature() == indeterminate` and needs pa
 | Class | `zypp_private::repo::PluginRepoverification` (`zypp/zypp/repo/PluginRepoverification.{h,cc}`) | `zypp::SigcheckPlugin`, `zypp::SigcheckPlugins` (`zypp/zypp/repo/PluginSigcheck.{h,cc}`) |
 | Location | every executable file in `<pluginsPath>/repoverification` (`/usr/lib/zypp/plugins/repoverification`) | `<pluginsPath>/sigcheck/<name>` (`/usr/lib/zypp/plugins/sigcheck`; dir created by the spec) |
 | Applies to | **all** repos (if at least one plugin exists) | only repos with `repo_sigcheck_plugin=` in the `.repo` file |
-| Missing plugin | nothing happens | **metadata rejected** (launch fails) |
+| Missing plugin | nothing happens | **metadata rejected** (launch fails), unless optional (`?name`) or relaxed by `ZYPP_IGNORE_SIGCHECK_PLUGIN` (§11.2) |
 | Protocol | command-line args + exit code | `PluginScript` frames (stomp-like, see `zypp/doc/autoinclude/Plugin-Sigcheck.doc`) |
-| Feature test | `libzypp(plugin:repoverification) = 0` | `libzypp(plugin:sigcheck) = 0` (`zypp/libzypp.spec.cmake`) |
+| Feature test | `libzypp(plugin:repoverification) = 0` | `libzypp(plugin:sigcheck) = 1` (`zypp/libzypp.spec.cmake`) |
 | Docs | `zypp/doc/autoinclude/Plugin-Repoverification.doc` | `zypp/doc/autoinclude/Plugin-Sigcheck.doc` |
 | Log group | default | `zypp::plugin` |
 
@@ -638,18 +638,39 @@ independently of the rpm keyring. The specific SUSE product consumers are unveri
 
 ### 11.2 sigcheck plugins (`repo_sigcheck_plugin=`)
 
-`.repo` syntax: `repo_sigcheck_plugin=name1 arg1 arg2;name2`. Plugins are separated by `;`, arguments by blanks, and a literal
+`.repo` syntax: `repo_sigcheck_plugin=name1 arg1 arg2;?name2`. Plugins are separated by `;`, arguments by blanks, and a literal
 `\`, `;` or blank is escaped with `\` (`strv::splitBSEscaped`/`unBSEscape`). `repo_sigcheck_plugin` is the only entry in
 `RepoInfo::Impl::isBuiltinExtraValue` (`RepoInfo.cc`). It is kept as a raw extra value and written back to the `.repo`
 file. The plugin name is turned into a path with `Pathname::assertprefix( plugindir/"sigcheck", name )`
 (bsc#1265223, **CVE-2026-44933**, 17.38.9). Before that fix a name like `../../../bin/sh` or an absolute path could run any
 binary. `assertprefix` handles the pathological relative roots (`.`/`..`) explicitly (`zypp-logic/zypp-core/Pathname.cc`).
 
+**Optional plugins and `ZYPP_IGNORE_SIGCHECK_PLUGIN`** (`plugin:sigcheck` version 1). A name prefixed with `?` is optional:
+if the script does not exist below the root, the command is dropped in the `SigcheckPlugins` ctor with a WAR. The check is
+on the *raw* word, so `\?name` is a literal `?name`. A bare `?` (or `? name`) is dropped with a WAR. The env var (read on
+every construction, unless `SigcheckPlugins::Options::setIgnoreMode()` was used) overrides the repo's request:
+
+| `ZYPP_IGNORE_SIGCHECK_PLUGIN` | missing, no `?` | missing, `?` | installed |
+|---|---|---|---|
+| unset / `default` | error | skipped | used |
+| `never` | error | error | used |
+| `missing` | skipped | skipped | used |
+| `always` | skipped | skipped | **skipped** (no plugin at all) |
+
+Unknown values log a WAR and act as `default`. "Missing" means `!PathInfo( assertprefix( root, script ) ).isExist()`.
+A script which exists but is not executable or fails the protocol is always an error (except with `always`). Missing
+scripts which are not skipped stay in the list, so `launch()` reports the usual "Script is not executable". The ctor never
+throws: it runs outside the `try` around `launch()` in `DownloadMasterIndexLogic::execute`. Skipped plugins must not be in
+`_plugins`, because `executeSigcheckPlugins()` downloads the sig/key files of every listed plugin. Old libzypp (version 0)
+treats `?name` as a missing plugin named `?name` and rejects the repo, so services should require
+`libzypp(plugin:sigcheck) >= 1` before using `?`. The env var is a user setting, not a security boundary.
+
 Workflow (`DownloadMasterIndexLogic::execute` / `executeSigcheckPlugins`):
 
 ```
 execute():  if repoInfo.hasExtraValue("repo_sigcheck_plugin"):
-              SigcheckPlugins(value, ZConfig.pluginsPath()).launch(repoManagerRoot)  -- BEFORE any download
+              SigcheckPlugins( Options(value, ZConfig.pluginsPath()).setRoot(repoManagerRoot) )  -- drops skipped plugins
+              .launch()                                                                         -- BEFORE any download
               each plugin: PluginScript::openChrooted(root)
                  -> PLUGINBEGIN {version:0}
                  <- ACK                      (no extra files)
@@ -667,10 +688,14 @@ Timeouts are the generic `PluginScript` ones (`ZYPP_PLUGIN_TIMEOUT`, `ZYPP_PLUGI
 `ZYPP_PLUGIN_RECEIVE_TIMEOUT`; `ZYPP_PLUGIN_DEBUG` for frame dumps). The doc says the plugin should serve SIGCHECKs until
 `_DISCONNECT`. Sending `_DISCONNECT` is up to `PluginScript::close()`/the dtor when `_sigcheckPlugins` is destroyed with
 the logic object (unverified). The doc's example is a post-quantum (`pqcverification`) signature next to gpg, which is the
-intended use case: extra signature schemes that gpgme can't verify. Test: `zypp/tests/repo/RepoSigcheck_test.cc`.
+intended use case: extra signature schemes that gpgme can't verify. Test: `zypp/tests/repo/PluginSigcheck_test.cc`
+(parser, `?` and the ignore modes; no plugin protocol). `zypp/tests/repo/RepoSigcheck_test.cc` is about gpg repo
+signatures, not about sigcheck plugins.
 
 Note the plugin directory comes from `ZConfig::pluginsPath()` (not root-prefixed) and the plugin runs **chrooted** into
-`repoManagerRoot`. This differs from repoverification, which uses the root-prefixed path and refuses to chroot.
+`repoManagerRoot` (`zypper --root DIR`: inside `DIR`; `--installroot DIR`: on the host). The existence check in the ctor
+and the one in `PluginScript::open()` both use `assertprefix( root, script )`, so they look where `execvp` will look after
+`chroot`+`chdir("/")`. This differs from repoverification, which uses the root-prefixed path and refuses to chroot.
 
 ---
 
@@ -917,7 +942,7 @@ legacy keys, so expect more of these reports.
 | `repo_gpgcheck` | zypp.conf, `.repo` | unset → follows gpgcheck | metadata check / mandatory-ness |
 | `pkg_gpgcheck` | zypp.conf, `.repo` | unset → follows gpgcheck | rpm sig check / mandatory-ness |
 | `gpgkey=` | `.repo` | – (generated `repomd.xml.key`/`content.key`) | keys imported into the general ring each refresh |
-| `repo_sigcheck_plugin=` | `.repo` | – | mandatory sigcheck plugins (§11.2) |
+| `repo_sigcheck_plugin=` | `.repo` | – | sigcheck plugins, `?name` optional (§11.2) |
 | `path=` | `.repo` | `/` | `RepoInfo::setPath` stores `absolutename()`, so it can't climb above the baseurl (bsc#1267874, CVE-2026-44942) |
 | `credentials.global.dir` / `.file` | zypp.conf | `/etc/zypp/credentials.d`, `/etc/zypp/credentials.cat` | §9.2 |
 | `ssl_verify`, `ssl_capath`, `ssl_clientcert`, `ssl_clientkey` | URL query | verify on | §9.1 |
@@ -974,7 +999,7 @@ repo_gpgcheck, 17.38.15), bsc#1259706 (trusted key renewal, 17.38.6), gpg-agent 
 - `KeyRingReport` virtuals cannot be extended (ABI). New interactions use generic `UserData` reports (`AcceptPackageKey`, `KeysNotImported`, `reportAutoImportKey`).
 - In readonly mode no keys are imported into rpm (bnc#828672).
 - Plugins (both kinds) run before and independently of `repoGpgCheck()` and never set `validRepoSignature`. A plugin-verified but gpg-unsigned repo still enforces rpm package signatures.
-- Sigcheck plugins are launched before the master index is downloaded, and their sig/key files are **non-optional**: a missing `repomd.xml<sig_extension>` makes the refresh fail. A configured but missing plugin also rejects the repo.
+- Sigcheck plugins are launched before the master index is downloaded, and their sig/key files are **non-optional**: a missing `repomd.xml<sig_extension>` makes the refresh fail. A configured but missing plugin also rejects the repo, unless it is marked optional (`?name`) or `ZYPP_IGNORE_SIGCHECK_PLUGIN` says otherwise (§11.2).
 - `repo_sigcheck_plugin` names are confined to `plugins/sigcheck` via `Pathname::assertprefix` (CVE-2026-44933). Never build plugin paths with plain `operator/`.
 - `--no-gpg-checks` changes only zypper's callback answers. libzypp still runs every check, `fileValidated` stays false, so `validRepoSignature=false` and package checks stay enforced (and get auto-ignored by zypper).
 - zypp-rpm (single transaction) installs with `--nosignature --nodigest` + allow-untrusted, because libzypp has already checked the packages. The classic `rpm -U` path lets rpm re-verify unless `rpmNoSignature()` is set.

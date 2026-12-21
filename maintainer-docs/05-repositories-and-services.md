@@ -387,7 +387,8 @@ The legacy `checkIfToRefreshMetadata(info, url, policy)` wraps the single URL in
 (`content`). The steps are:
 
 1. If the repo has the extra value `repo_sigcheck_plugin`: create and launch `SigcheckPlugins` (`zypp/zypp/repo/PluginSigcheck.*`,
-   bsc#1265223: configured args must not escape the plugin dir).
+   bsc#1265223: configured args must not escape the plugin dir). Missing optional plugins (`?name`, `ZYPP_IGNORE_SIGCHECK_PLUGIN`)
+   are dropped here (see [06 §11.2](06-security-gpg-keyring.md#112-sigcheck-plugins-repo_sigcheck_plugin)).
 2. Download the master index (size limit 20 MB, **mirrors not allowed**: the index always comes from the authority URL).
 3. `RepoInfoWorkflow::fetchGpgKeys` (keys from `gpgkey=` URLs).
 4. Download `<index>.asc` as optional. If its key is unknown, download `<index>.key` as optional. Mirrors are allowed for the key

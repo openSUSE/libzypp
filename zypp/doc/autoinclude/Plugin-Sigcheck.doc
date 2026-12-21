@@ -9,11 +9,11 @@
 
 A stateful plugin to perform an extended metadata verification. Unlike the \ref plugin-repoverification which unconditionally processes all repos, this type of plugin can be used to perform an extended metadata verification in different supported contexts. Being a stateful plugin, it is able to request additional files - like key and signature files - which libzypp will try to retrieve.
 
-When a plugin is assigned to verify metadata, its presence on the system is mandatory. If the assigned plugin is not installed or metadata verification fails, the repository metadata is rejected and will not be used.
+When a plugin is assigned to verify metadata, its presence on the system is mandatory, unless the assignment is marked as optional (see \ref plugin-sigcheck-repo). If a mandatory plugin is not installed or metadata verification fails, the repository metadata is rejected and will not be used.
 
 Plugins of this type need to be executable and installed in the <tt>/usr/lib/zypp/plugins/sigcheck</tt> directory.
 
-libzypp versions supporting this type of plugin provide <tt>plugin:sigcheck</tt> (see \ref feature-test)
+libzypp versions supporting this type of plugin provide <tt>plugin:sigcheck</tt> (see \ref feature-test). Optional plugins and \c ZYPP_IGNORE_SIGCHECK_PLUGIN are supported since <tt>plugin:sigcheck</tt> version 1.
 
 
 \section plugin-sigcheck-repo Repo metadata verification
@@ -35,6 +35,47 @@ You may define multiple plugins separated by ';'. The plugins are executed in th
 A plugin's name may be followed by arguments which are passed through to the plugin upon its execution. Arguments are separated by ' '.
 
 Literal '\', ';' or ' ' must be '\'-escaped.
+
+\subsection plugin-sigcheck-optional Optional plugins
+
+A plugin's name may be prefixed with '?' to mark the plugin as optional. An optional plugin is used if it is installed. If it is not installed, it is skipped (with a warning in the log) and the repository metadata is not rejected because of it. A plugin which is installed but fails to launch or to verify the metadata is still an error.
+
+\code
+# Use the pqcverification plugin if it is installed
+repo_sigcheck_plugin=?pqcverification
+\endcode
+
+Use a mandatory plugin if the plugin is guaranteed to be installed (e.g. the service providing the repository is installed by a package which requires the plugin). Otherwise use an optional plugin.
+
+\note Older libzypp versions (<tt>plugin:sigcheck</tt> version 0) do not know the '?' prefix. They look for a plugin named \c ?pqcverification, which does not exist, and reject the repository metadata.
+
+A literal leading '?' in a plugin's name must be '\'-escaped.
+
+\subsection plugin-sigcheck-ignore Overriding the repository's request
+
+The environment variable \c ZYPP_IGNORE_SIGCHECK_PLUGIN changes how missing plugins are handled, no matter what the repository requests:
+
+<DL>
+  <DT>(unset) or \c default</DT>
+  <DD>A missing plugin is an error, unless it is marked optional with '?'.</DD>
+  <DT>\c never</DT>
+  <DD>Strict checking: a missing plugin is always an error, even if marked optional with '?'.</DD>
+  <DT>\c missing</DT>
+  <DD>Every plugin is treated as optional: missing plugins are skipped, installed plugins are used. This can be used to refresh a repository in order to install a missing plugin:
+  \code
+  ZYPP_IGNORE_SIGCHECK_PLUGIN=missing zypper in pqcverification
+  \endcode</DD>
+  <DT>\c always</DT>
+  <DD>Emergency switch: no sigcheck plugin is used at all, installed or not. The metadata is not verified by any plugin.</DD>
+</DL>
+
+An unknown value is ignored (with a warning in the log). The variable can also be set permanently in the \c [env] section of \c zypp.conf. A value set in the environment takes precedence over the value in \c zypp.conf.
+
+\note The variable is a setting for the user who runs the command. It is not a security boundary.
+
+\subsection plugin-sigcheck-root Plugins and --root
+
+The plugins are executed chrooted into the repository manager root. With <tt>zypper --root DIR</tt> this is \c DIR, so the plugin must be installed in <tt>DIR/usr/lib/zypp/plugins/sigcheck</tt>. With <tt>zypper --installroot DIR</tt> the repositories of the host are used, so the plugin must be installed on the host. Whether a plugin is missing is checked in the same place.
 
 
 \section plugin-sigcheck-workflow The verification workflow

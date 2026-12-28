@@ -20,7 +20,7 @@ msgstr ""
 "Project-Id-Version: zypp.fi\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-14 11:35+0200\n"
-"PO-Revision-Date: 2026-12-21 11:14+0000\n"
+"PO-Revision-Date: 2026-12-28 22:14+0000\n"
 "Last-Translator: Pasi Rikama <bhasic@gmail.com>\n"
 "Language-Team: Finnish <https://l10n.opensuse.org/projects/libzypp/master/"
 "fi/>\n"
@@ -457,7 +457,7 @@ msgstr "Tietolähdettä ei avattu suoritettaessa \"%s\"."
 #: zypp-logic/zypp-media/mediaexception.cc:59
 #, c-format, boost-format
 msgid "File '%s' not found"
-msgstr "Tiedostoa '%s' ei löydy"
+msgstr "Tiedostoa \"%s\" ei löydy"
 
 #: zypp-logic/zypp-media/mediaexception.cc:66
 #, c-format, boost-format
